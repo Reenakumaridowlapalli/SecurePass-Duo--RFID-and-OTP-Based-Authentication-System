@@ -1,2 +1,429 @@
-# SecurePass-Duo--RFID-and-OTP-Based-Authentication-System
-Two-factor access control system using RFID card + SMS OTP, built on LPC2148 (ARM7) with GSM module, keypad, and LCD.
+# 🔐 SecurePass Duo — RFID and OTP Based Dual Authentication Smart Door System
+
+![Block Diagram](Block_Diagram.png)
+
+![Embedded C](https://img.shields.io/badge/Language-Embedded%20C-blue)
+![ARM7](https://img.shields.io/badge/Microcontroller-LPC2148-green)
+![Keil](https://img.shields.io/badge/IDE-Keil%20uVision4-red)
+![GSM](https://img.shields.io/badge/Communication-GSM%20SMS-orange)
+![RFID](https://img.shields.io/badge/Auth-RFID%20%2B%20OTP-purple)
+![Status](https://img.shields.io/badge/Project-Completed-success)
+
+---
+
+# 📖 Overview
+
+**SecurePass Duo** is a two-factor authentication smart door lock built on the **LPC2148 (ARM7) microcontroller**.
+
+Access is granted only after the user passes two independent verification stages:
+
+1. **Something you have:** a valid **RFID card**.
+2. **Something you receive:** a **4-digit OTP** sent by **GSM SMS** to the registered mobile number, which must be entered on a keypad within a time limit.
+
+Only when both factors are validated does the system unlock the door. Possession of the RFID card alone is not enough to gain entry, which makes this far stronger than a single-factor access system.
+
+The system also includes a **button-triggered RTC Edit Mode** (via external interrupt) that lets the operator correct the real-time clock without restarting the system.
+
+---
+
+# 🎯 Objectives
+
+- Implement a two-factor authentication mechanism for secure door access.
+- Combine contactless RFID identification with a dynamically generated OTP.
+- Deliver the OTP via GSM SMS to a registered mobile number.
+- Enforce OTP expiry and a limited number of verification attempts.
+- Provide an interrupt-driven mode to edit RTC date and time.
+- Demonstrate Embedded C programming and multi-peripheral integration on the ARM7 LPC2148.
+
+---
+
+# ⭐ Features
+
+1. Two-Factor Authentication (RFID + OTP)
+2. GSM-Based OTP delivery via SMS
+3. 60-second OTP expiry
+4. Maximum of 3 OTP attempts
+5. Real-Time Clock display (time, date, day) on LCD
+6. Interrupt-driven RTC Edit Mode (EINT1)
+7. UART interrupt-based RFID and GSM communication
+8. Modular, reusable driver architecture
+
+---
+
+# 🧩 Required Components
+
+## Hardware
+
+| Component | Description |
+|---|---|
+| LPC2148 ARM7 Board | Main controller |
+| RFID Reader + RFID Cards | User card identification (10-byte serial frame) |
+| GSM Module (M660A) | OTP delivery via SMS |
+| 16x2 LCD | Status messages, prompts, RTC display |
+| 4x4 Matrix Keypad | OTP entry |
+| Push Switch | RTC Edit Mode trigger (EINT1) |
+| LED / Bulb / DC Motor (with L293D) or Relay / Solenoid Lock | Door / locker simulation |
+| MAX232 | PC-side testing of the RFID reader (development only) |
+| SIM Card | SMS-enabled SIM for the GSM module |
+
+## Software
+
+| Tool | Purpose |
+|---|---|
+| Embedded C | Programming language |
+| Keil uVision4 | Compiler / IDE |
+| Flash Magic | Flashing the `.hex` to the LPC2148 |
+
+---
+
+# 🏗️ System Architecture
+
+The LPC2148 acts as the central hub that coordinates every peripheral.
+
+## 1. Central Controller: LPC2148
+
+- **Peripheral management:** UART0 for the GSM module, UART1 for the RFID reader, GPIO for the LCD, keypad and door lock, and the on-chip RTC for timestamps.
+- **Logic processing:** the main loop handles RFID validation, OTP generation, OTP verification and door control.
+- **Interrupt handling:** UART interrupts receive RFID and GSM data, and **EINT1** triggers RTC Edit Mode.
+
+## 2. Security and Data Management
+
+- **RFID Reader:** the primary gateway. It identifies the user before the OTP process begins.
+- **GSM Module:** the OTP delivery channel. After a valid card scan it sends a 4-digit time-seeded OTP using `AT+CMGF=1` (text mode) and `AT+CMGS`.
+
+## 3. User Interface and Feedback
+
+- **Keypad:** digit entry, backspace (key 15) and confirm (key 16).
+- **LCD:** shows system status ("Valid Tag", "WRONG OTP", "Access Granted"), prompts for OTP entry, and the current RTC time and date.
+
+---
+
+# ⚙️ Working Principle
+
+## Step 1: Power ON and Initialization
+
+On power-up the LPC2148 initializes:
+
+- LCD
+- Matrix keypad
+- UART0 (GSM module)
+- UART1 (RFID reader)
+- On-chip RTC
+- GSM module (`gsm_init()`)
+- External interrupt (EINT1)
+
+The LCD then continuously shows the current time, date and day.
+
+## Step 2: RFID Authentication
+
+The system waits for a card scan, detected by a UART1 interrupt (`r_flag1 = 2`). The tag is read from `buff1[]` and compared with the stored valid tag.
+
+- **Invalid tag:** LCD shows **Invalid Card** and the system returns to the main loop.
+- **Valid tag:** LCD shows **Valid Tag**, the current RTC time is stored as `otp_time`, and the system proceeds to OTP generation.
+
+## Step 3: OTP Generation and Delivery
+
+A 4-digit OTP is generated by `generate_otp()`, seeded from the current hour, minute and second. `send_otp()` then sends it as an SMS to the registered mobile number through the GSM module.
+
+## Step 4: OTP Verification
+
+The user enters the OTP on the keypad.
+
+- A maximum of **3 attempts** is allowed.
+- `validate_otp()` compares the entered value with the generated OTP.
+- `check_otp()` confirms the entry was made within the **60-second** window.
+
+| Result | LCD Output | Action |
+|---|---|---|
+| Correct OTP, within time | `Access Granted` | Door opens (P0.12 HIGH), holds briefly, then closes (P0.12 LOW) |
+| Correct OTP, expired | `OTP EXPIRED` | Returns to main loop |
+| Wrong OTP | `WRONG OTP` | Attempt counter increments |
+| 3 wrong attempts | `Access Denied` | Returns to main loop |
+
+## Step 5: Continuous Monitoring
+
+After each cycle the system returns to the main loop, displays the RTC and waits for the next card.
+
+---
+
+# 🕒 RTC Edit Mode
+
+The RTC can be corrected at any time using an external interrupt, without restarting the system.
+
+1. Press the push button connected to **EINT1 (P0.3)**. The ISR calls `adminmode()`.
+2. The LCD shows the menu:
+   ```
+   1. RTC Edit
+   2. Exit
+   ```
+3. Selecting **RTC Edit** lets you update Hour, Minute, Second, Date, Month, Year and Day of Week.
+4. Selecting **Exit** clears the EXTINT flag and returns to the main loop.
+
+> **Note:** Complete any active RFID and OTP session before entering this mode, so an ongoing authentication is not interrupted.
+
+---
+
+# 🧭 Code Execution Flow
+
+```
+START
+Initialize LCD, Keypad, UART0 (GSM), UART1 (RFID), RTC, GSM Module, EINT1
+
+LOOP:
+    Display RTC time, date and day on LCD
+    WAIT for RFID card (UART1 interrupt sets r_flag1 = 2)
+    Read tag from buff1[]
+
+    IF tag is valid:
+        Display "Valid Tag"
+        Store current RTC time as otp_time
+        generate_otp()        // seed from hour, min, sec
+        send_otp()            // SMS via GSM
+
+        attempts = 0
+        WHILE attempts < 3:
+            validate_otp()    // read OTP from keypad
+            IF OTP matches:
+                check_otp()   // within 60 seconds?
+                IF within time:
+                    Display "Access Granted"
+                    Door open  (P0.12 HIGH) -> delay -> Door close (P0.12 LOW)
+                ELSE:
+                    Display "OTP EXPIRED"
+                BREAK
+            ELSE:
+                attempts++
+                Display "WRONG OTP"
+                IF attempts >= 3: Display "Access Denied"
+    ELSE:
+        Display "Invalid Card"
+END LOOP
+
+ISR (EINT1):
+    adminmode()  -> 1. RTC Edit   2. Exit
+    Clear EXTINT flag
+    RETURN
+```
+
+---
+
+# 📡 Communication Interfaces
+
+| Interface | Used For | Details |
+|---|---|---|
+| **UART0** | GSM module | AT commands: `AT`, `ATE0`, `AT+CMGF=1`, `AT+CMGS` |
+| **UART1** | RFID reader | Reads the 10-byte card frame |
+| **EINT1** | RTC Edit Mode | Interrupt on push-button press |
+
+## RFID Frame Format
+
+The reader sends a 10-byte ASCII frame when a card is detected:
+
+| Byte | 0 | 1 to 8 | 9 |
+|---|---|---|---|
+| Value | `0x02` (STX) | 8-byte card number | `0x03` (ETX) |
+
+Example: card number `12345678` is sent as
+`02 31 32 33 34 35 36 37 38 03`
+
+## GSM Notes
+
+- Send `AT`, `ATE0`, `AT+CMGF=1`, then `AT+CMGS="<mobile number>"`.
+- When the module replies with `>`, send the message text and terminate it with **Ctrl+Z (0x1A)**.
+- The response to every AT command is checked. Further commands are sent only on a positive response, otherwise an error is shown on the LCD.
+- GSM interfacing uses **UART interrupts only**.
+
+---
+
+# 🔌 Pin Connections
+
+<!-- TODO: verify every row below against lcd_defines.h, kpm.h and the schematic before publishing.
+     In particular, P0.8/P0.9 (UART1) and P0.12 (door) cannot also be LCD data lines. -->
+
+| Pin | Connection |
+|---|---|
+| P0.0 (TXD0) | GSM module RxD |
+| P0.1 (RXD0) | GSM module TxD |
+| P0.8 (TXD1) | RFID reader RxD (optional) |
+| P0.9 (RXD1) | RFID reader TxD |
+| P0.3 (EINT1) | RTC Edit push switch |
+| P0.12 | Relay / Solenoid / L293D input (HIGH = Open, LOW = Close) |
+| LCD data / RS / RW / EN | See `lcd_defines.h` |
+| P1.16 – P1.19 | Keypad rows |
+| P1.20 – P1.23 | Keypad columns |
+| VCC / GND | Common ground and supply for GSM module and peripherals |
+
+> Connect the **TX of a device to the RX of the LPC2148** and vice versa.
+
+---
+
+# 📁 Project Structure
+
+```
+SecurePass-Duo-RFID-OTP-Based-Dual-Authentication-System/
+├── Header Files/        # lcd.h, lcd_defines.h, kpm.h, rtc.h, admin.h,
+│                        # uart_interuppt.h, delay.h, types.h, defines.h
+├── Source Code/         # main.c and peripheral drivers
+├── Block_Diagram.png
+├── LICENSE
+└── README.md
+```
+
+---
+
+# 🛠️ Set-Up Instructions
+
+1. Initialize peripherals before use:
+   `InitUART0()`, `InitUART1()`, `InitLCD()`, `RTC_Init()`, `gsm_init()`, `InitKPM()`, `enable_ent1()`
+2. Include the required headers:
+   - `lpc21xx.h`, `string.h`
+   - `lcd_defines.h`: LCD command values and pin connections
+   - `lcd.h`: LCD function declarations
+   - `delay.h`: delay functions
+   - `types.h`: type definitions
+   - `uart_interuppt.h`: UART0 and UART1 functions
+   - `defines.h`: bit/byte manipulation macros
+   - `kpm.h`: keypad functions
+   - `rtc.h`: RTC functions
+   - `admin.h`: RTC Edit Mode functions
+
+---
+
+# 🔧 Build and Flash
+
+1. Open the project in **Keil uVision4** and build it (**F7**) to generate the `.hex` file.
+2. Connect the board to the PC through a USB-UART / serial cable and put the LPC2148 in **ISP mode**.
+3. In **Flash Magic**: select device **LPC2148**, choose the COM port and baud rate, browse to the `.hex` file, and click **Start**.
+4. Insert an SMS-enabled SIM into the GSM module, update the registered mobile number and valid RFID tag in the source, then power the board.
+
+---
+
+# 📘 How to Use
+
+1. **Power up.** All peripherals and the GSM module initialize, and the LCD shows the live time and date.
+2. **Scan your card.** Bring the registered RFID card near the reader. An invalid card shows `Invalid Card`.
+3. **Receive the OTP.** A 4-digit OTP arrives by SMS on the registered number.
+4. **Enter the OTP** on the keypad within 60 seconds (3 attempts maximum). On success the door opens automatically.
+5. **Fix the clock if needed.** Press the EINT1 button, choose *RTC Edit*, and update the values.
+
+---
+
+# 🧪 Bring-up and Testing Order
+
+Test each module on its own before integrating:
+
+1. **LCD:** character, string and integer display
+2. **Keypad:** show key values on the LCD
+3. **UART:** transmit and receive using interrupts
+4. **RFID:** verify with a PC via MAX232, then read the card number via UART1 interrupt and display it
+5. **External interrupt:** verify with an LED
+6. **RTC:** read and display time and date
+7. **GSM:** test the AT commands manually, then `gsm_init()` and `send_sms()`
+8. **Integration:** combine everything in `main.c`
+
+---
+
+# 🧩 Modules Used
+
+- LCD Driver
+- Matrix Keypad Driver
+- RFID (UART1) Driver
+- GSM (UART0) Driver
+- RTC Driver
+- External Interrupt Driver
+- OTP Generation Module
+- OTP Verification Module
+- Door Control Module
+- RTC Edit Mode Module
+
+---
+
+# 🚀 Applications
+
+- Smart home security systems
+- Office and institutional access control
+- Bank locker security
+- Server room and restricted-area access
+- Smart hostel and apartment entry
+- Vehicle access control
+
+---
+
+# ✅ Advantages
+
+- Two-factor authentication (something you have plus something you receive)
+- OTP expiry and attempt limit discourage brute-force entry
+- Clock can be corrected without restarting the system
+- Real-time feedback on the LCD
+- Modular, reusable Embedded C architecture
+- Low-cost, easily replicable hardware
+
+---
+
+# ⚠️ Limitations
+
+- The OTP is seeded from RTC time, which is shown on the LCD, so it is predictable. A hardware-seeded generator or TOTP is recommended.
+- Only one valid RFID tag is stored in code memory (demonstration purpose).
+- The RTC Edit button is not PIN-protected, and OTP expiry depends on RTC accuracy.
+- RTC Edit Mode runs from the EINT1 ISR. A flag handled in the main loop would be safer.
+- SMS is not an encrypted channel.
+
+---
+
+# 📈 Project Outcomes
+
+- Built a complete two-factor authentication system on the LPC2148 ARM7.
+- Implemented RFID-based user identification.
+- Implemented GSM-based OTP generation and delivery.
+- Integrated LCD, keypad, RFID reader, GSM module and RTC.
+- Implemented an interrupt-driven RTC Edit Mode.
+
+---
+
+# 📚 Learning Outcomes
+
+- ARM7 LPC2148 programming and Embedded C
+- Multi-channel UART communication with interrupts
+- RFID interfacing
+- GSM interfacing and AT commands
+- LCD and matrix keypad interfacing
+- RTC programming
+- External interrupt handling
+- Design of an OTP-based security system
+
+---
+
+# 🔮 Future Improvements
+
+1. **Stronger OTP:** use a hardware-seeded generator or the TOTP standard instead of a time-seeded value.
+2. **Multiple users:** store several cards and mobile numbers in external EEPROM (I2C).
+3. **Access logging:** log every scan, valid or invalid, with an RTC timestamp to EEPROM or SD card.
+4. **Lockout:** temporarily lock the system after repeated failed attempts.
+5. **Protected settings:** require a PIN before RTC Edit Mode.
+6. **Remote monitoring:** add Wi-Fi or Bluetooth for access logs and remote control through a smartphone app.
+
+---
+
+# 🖼️ Demo
+
+<!-- Add hardware photos, LCD output screenshots, the received SMS screenshot and a demo video/GIF here, e.g.
+![Hardware Setup](images/hardware.jpg)
+![OTP SMS](images/sms.jpg)
+-->
+
+---
+
+# 👨‍💻 Author
+
+**Kurumidde Vinay Kumar**
+Embedded Systems Engineer
+
+---
+
+# 📜 License
+
+This project is developed for educational and academic purposes. You are free to study, modify and improve it for learning. See the `LICENSE` file for details.
+
+---
+
+⭐ If you found this project useful, please **star** the repository and share it.
