@@ -1,6 +1,6 @@
 # 🔐 SecurePass Duo — RFID and OTP Based Dual Authentication Smart Door System
 
-![Block Diagram](Block_Diagram.png)
+![Block Diagram](Block Diagram.png)
 
 ![Embedded C](https://img.shields.io/badge/Language-Embedded%20C-blue)
 ![ARM7](https://img.shields.io/badge/Microcontroller-LPC2148-green)
