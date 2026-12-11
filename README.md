@@ -1,6 +1,8 @@
 # 🔐 SecurePass Duo — RFID and OTP Based Dual Authentication Smart Door System
 
-![Block Diagram](1797017111105_Block_diagram.png)
+**Block Diagram**
+
+![Block Diagram](https://github.com/Reenakumaridowlapalli/SecurePass-Duo--RFID-and-OTP-Based-Authentication-System/blob/main/Block%20diagram.png)
 
 ![Embedded C](https://img.shields.io/badge/Language-Embedded%20C-blue)
 ![ARM7](https://img.shields.io/badge/Microcontroller-LPC2148-green)
@@ -415,7 +417,7 @@ Test each module on its own before integrating:
 
 # 👨‍💻 Author
 
-**Kurumidde Vinay Kumar**
+**Reena Kumari Dowlapalli**
 Embedded Systems Engineer
 
 ---
